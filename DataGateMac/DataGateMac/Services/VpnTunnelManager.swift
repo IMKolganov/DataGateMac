@@ -110,6 +110,12 @@ struct TunnelConfig: Sendable {
     /// Backend `serverName` (e.g. country + city); shown in the host app when connected.
     var serverDisplayName: String
     var serverId: Int?
+    /// Set when the tunnel was started from a locally imported profile (no backend stats).
+    var manualProfileId: String? = nil
+    /// Device CN used to issue the backend OpenVPN / Xray client (`mdg-…` / `mdg-xray-…`).
+    var clientCommonName: String? = nil
+    /// Backend issued file name (usually `{cn}.ovpn`); shown next to CN when present.
+    var issuedFileName: String? = nil
 
     func toProviderConfiguration() -> [String: Any] {
         var dict: [String: Any] = [
@@ -127,6 +133,15 @@ struct TunnelConfig: Sendable {
         if let serverId {
             dict["serverId"] = serverId
         }
+        if let manualProfileId, !manualProfileId.isEmpty {
+            dict["manualProfileId"] = manualProfileId
+        }
+        if let clientCommonName, !clientCommonName.isEmpty {
+            dict["clientCommonName"] = clientCommonName
+        }
+        if let issuedFileName, !issuedFileName.isEmpty {
+            dict["issuedFileName"] = issuedFileName
+        }
         return dict
     }
 
@@ -138,6 +153,8 @@ struct TunnelConfig: Sendable {
         let ovpnContent = dictionary["ovpnContent"] as? String ?? ""
         let xrayShareLink = dictionary["xrayShareLink"] as? String ?? ""
         let display = (dictionary["serverDisplayName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let storedCn = (dictionary["clientCommonName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let storedFile = (dictionary["issuedFileName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let modeRaw = (dictionary["transportMode"] as? String ?? "").lowercased()
         let transportMode = TunnelTransportMode(rawValue: modeRaw) ?? .wss
         if transportMode == .xray {
@@ -156,7 +173,10 @@ struct TunnelConfig: Sendable {
             linkProtocol: TunnelLinkProtocol(rawValue: (dictionary["linkProtocol"] as? String ?? "").lowercased()) ?? .tcp,
             transportMode: transportMode,
             serverDisplayName: display.isEmpty ? host : display,
-            serverId: dictionary["serverId"] as? Int
+            serverId: dictionary["serverId"] as? Int,
+            manualProfileId: dictionary["manualProfileId"] as? String,
+            clientCommonName: storedCn.isEmpty ? nil : storedCn,
+            issuedFileName: storedFile.isEmpty ? nil : storedFile
         )
     }
 
@@ -244,6 +264,8 @@ final class VpnTunnelManager: ObservableObject {
     private var statusObserver: NSObjectProtocol?
     /// Fallback when `NEVPNStatusDidChange` does not fire (macOS sometimes uses a different connection instance than `manager.connection`).
     private var statusPollTimer: Timer?
+    /// Apple allows only one `sendProviderMessage` in flight; serialize stats + logs.
+    private let providerIpcQueue = DispatchQueue(label: "imkolganov.DataGateMac.provider-ipc")
 
     /// When set, critical steps are logged here (e.g. for UI display). Callbacks are invoked on main.
     var onLog: ((String) -> Void)?
@@ -492,6 +514,15 @@ final class VpnTunnelManager: ObservableObject {
         onLog?("[Tunnel] Step: config saved.")
     }
 
+    /// Config last saved on the DataGate NE profile, if any.
+    func currentTunnelConfig() -> TunnelConfig? {
+        guard let proto = manager?.protocolConfiguration as? NETunnelProviderProtocol,
+              let dict = proto.providerConfiguration else {
+            return nil
+        }
+        return TunnelConfig.from(dictionary: dict)
+    }
+
     /// Reloads manager from system preferences so the system sees the current app/extension path (helps avoid code 14 when running from Xcode).
     func reloadFromPreferences() async throws {
         guard let manager else { return }
@@ -561,6 +592,85 @@ final class VpnTunnelManager: ObservableObject {
     func stopTunnel() {
         stopStatusPollTimer()
         manager?.connection.stopVPNTunnel()
+    }
+
+    /// Live tunnel byte counters: extension IPC, then host utun (OpenVPN traffic is visible on the tun even when IPC is nil).
+    func fetchLiveTraffic() async -> LiveTrafficSnapshot? {
+        let host = LiveTrafficHostInterfaceStats.snapshot()
+        guard let session = manager?.connection as? NETunnelProviderSession,
+              session.status == .connected || session.status == .reasserting else {
+            return host
+        }
+        let ipc = await ipcTrafficSnapshot(session: session, timeout: 0.4)
+        return LiveTrafficCounterSource.preferred(flow: ipc ?? .zero, utun: host)
+    }
+
+    /// Packet-tunnel engine log (in-memory in the sysex). Works while Connecting/Connected/Reasserting/Disconnecting.
+    func fetchExtensionLog() async -> String? {
+        guard let session = manager?.connection as? NETunnelProviderSession,
+              Self.canSendProviderMessage(status: session.status) else {
+            return nil
+        }
+        guard let data = await sendProviderMessage(Data(ExtensionLogReader.ipcCommandLogs.utf8), session: session, timeout: 0.8) else {
+            return nil
+        }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private static func canSendProviderMessage(status: NEVPNStatus) -> Bool {
+        switch status {
+        case .connecting, .connected, .reasserting, .disconnecting:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func ipcTrafficSnapshot(session: NETunnelProviderSession, timeout: TimeInterval) async -> LiveTrafficSnapshot? {
+        guard let data = await sendProviderMessage(Data("stats".utf8), session: session, timeout: timeout) else {
+            return nil
+        }
+        return LiveTrafficStatsCodec.decode(data)
+    }
+
+    private func sendProviderMessage(_ payload: Data, session: NETunnelProviderSession, timeout: TimeInterval) async -> Data? {
+        await withCheckedContinuation { (cont: CheckedContinuation<Data?, Never>) in
+            providerIpcQueue.async {
+                let state = NSLock()
+                var result: Data?
+                var resumed = false
+                func resumeOnce() {
+                    state.lock()
+                    let value = result
+                    let already = resumed
+                    resumed = true
+                    state.unlock()
+                    if !already {
+                        cont.resume(returning: value)
+                    }
+                }
+
+                let callbackArrived = DispatchSemaphore(value: 0)
+                do {
+                    try session.sendProviderMessage(payload) { data in
+                        state.lock()
+                        result = data
+                        state.unlock()
+                        callbackArrived.signal()
+                    }
+                } catch {
+                    resumeOnce()
+                    return
+                }
+                let timedOut = callbackArrived.wait(timeout: .now() + timeout) == .timedOut
+                resumeOnce()
+                if timedOut {
+                    // Keep this serial slot until Apple delivers the handler so the next
+                    // stats/logs sendProviderMessage is not overlapped.
+                    _ = callbackArrived.wait(timeout: .now() + 5)
+                }
+            }
+        }
     }
 
     /// Current status text for UI (Connected / Disconnected / Connecting etc.).

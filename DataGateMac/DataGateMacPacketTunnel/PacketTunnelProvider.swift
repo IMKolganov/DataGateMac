@@ -3,8 +3,8 @@
 //  DataGateMacPacketTunnel
 //
 //  Packet Tunnel Provider: started by the system when the app calls startVPNTunnel().
-//  Receives config (WSS + OVPN) via providerConfiguration; no ongoing IPC with the app.
-//  Status is reported to the app indirectly via NEVPNStatus (system).
+//  Receives config (WSS + OVPN) via providerConfiguration. Host IPC: "stats" and "logs"
+//  via handleAppMessage. Status is also reported indirectly via NEVPNStatus.
 //
 
 import Darwin
@@ -52,7 +52,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
         ExtensionLogWriter.beginNewSession()
 
-        /// Any failure: log to shared file and complete with error so the extension never crashes and the app can see the reason (via extension log or status).
+        /// Any failure: record in the engine log (host UI via IPC) and complete with error so the extension never crashes.
         func fail(_ error: Error) {
             let msg = "[Ext] FAIL: \(error.localizedDescription)"
             log.error("\(msg)")
@@ -91,6 +91,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         let upstreamWss = "wss://\(host):\(port)\(pathNormalized)"
         let serverDisplayName = (providerConfig["serverDisplayName"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let serverId = Self.intFromProvider(providerConfig["serverId"])
+        let clientCommonName = (providerConfig["clientCommonName"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
 
         log.info("[Ext] Step 1: config mode=\(transportMode) useDirect=\(useDirect) useXray=\(useXray) host=\(host) port=\(port) path=\(pathNormalized) listenPort=\(listenPort) verifyCert=\(verifyServerCert) linkProtocol=\(linkProtocol) hasOvpn=\(hasOvpn) hasXray=\(!xrayShareLink.isEmpty)")
         ExtensionLogWriter.append("[Ext] Step 1: providerConfiguration mode=\(transportMode) useDirect=\(useDirect) useXray=\(useXray) host=\(host) remotePort=\(port) path=\(pathNormalized) linkProtocol=\(linkProtocol) verifyServerCert=\(verifyServerCert)")
@@ -100,6 +101,13 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             } else {
                 ExtensionLogWriter.append("[Ext] Step 1: backend server label=\(serverDisplayName)")
             }
+        }
+        if !clientCommonName.isEmpty {
+            ExtensionLogWriter.append("[Ext] Step 1: client CN=\(clientCommonName)")
+        }
+        let issuedFileName = (providerConfig["issuedFileName"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !issuedFileName.isEmpty {
+            ExtensionLogWriter.append("[Ext] Step 1: issued file=\(issuedFileName)")
         }
 
         guard !host.isEmpty else {
@@ -169,6 +177,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                         runner.injectDataPackets(fromTunnel: [packet], protocols: [NSNumber(value: family)])
                     }
                     flowBridge.startReadLoop()
+                    self.bindTrafficInterface()
                     succeed()
                 }
             }
@@ -249,13 +258,20 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         openVpnRunner = nil
         xrayRunner?.stopXray()
         xrayRunner = nil
+        TunnelTrafficMeter.reset()
         completionHandler()
     }
 
     override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
-        // Optional: app can send messages via connection.sendProviderMessage(_:responseHandler:).
-        // We don't use it for now; status is via NEVPNStatus only.
-        completionHandler?(nil)
+        let command = String(data: messageData, encoding: .utf8)
+        switch command {
+        case "stats":
+            completionHandler?(LiveTrafficStatsCodec.encode(TunnelTrafficMeter.snapshot()))
+        case ExtensionLogWriter.ipcCommandLogs:
+            completionHandler?(Data(ExtensionLogWriter.snapshot().utf8))
+        default:
+            completionHandler?(nil)
+        }
     }
 
     override func sleep(completionHandler: @escaping () -> Void) {
@@ -365,6 +381,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             runner.injectDataPackets(fromTunnel: [packet], protocols: [NSNumber(value: family)])
         }
         flowBridge.startReadLoop()
+        bindTrafficInterface()
     }
 
     // MARK: - Xray (VLESS via libXray)
@@ -398,6 +415,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 return
             }
             ExtensionLogWriter.append("[Ext] Step 3: packetFlow utun fd=\(tunFd)")
+            TunnelTrafficMeter.bind(utunFd: tunFd)
 
             let runner = XrayRunnerBridge { line in
                 ExtensionLogWriter.append(line)
@@ -529,7 +547,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         return nil
     }
 
-    // MARK: - Private
+    private func bindTrafficInterface() {
+        if let fd = packetFlowSocketFileDescriptor() {
+            TunnelTrafficMeter.bind(utunFd: fd)
+        }
+    }
 
     private func createTunnelNetworkSettings() -> NEPacketTunnelNetworkSettings {
         // Placeholder: a minimal IPv4 setting so the tunnel interface exists.
@@ -541,5 +563,98 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         settings.ipv4Settings = ipv4
         settings.mtu = 1500
         return settings
+    }
+}
+
+/// Device-side counters for the live Home traffic chart (not backend stats).
+enum TunnelTrafficMeter {
+    private static let lock = NSLock()
+    private static var interfaceName: String?
+    /// Bytes written into the TUN (download). OpenVPN uses packetFlow; utun if_data often stays 0.
+    private static var flowBytesIn: UInt64 = 0
+    /// Bytes read from the TUN (upload).
+    private static var flowBytesOut: UInt64 = 0
+
+    static func reset() {
+        lock.lock()
+        interfaceName = nil
+        flowBytesIn = 0
+        flowBytesOut = 0
+        lock.unlock()
+    }
+
+    static func bind(utunFd fd: Int32) {
+        guard let name = utunInterfaceName(from: fd) else { return }
+        lock.lock()
+        interfaceName = name
+        lock.unlock()
+    }
+
+    static func addFromTun(_ bytes: UInt64) {
+        guard bytes > 0 else { return }
+        lock.lock()
+        flowBytesOut &+= bytes
+        lock.unlock()
+    }
+
+    static func addToTun(_ bytes: UInt64) {
+        guard bytes > 0 else { return }
+        lock.lock()
+        flowBytesIn &+= bytes
+        lock.unlock()
+    }
+
+    static func snapshot() -> LiveTrafficSnapshot {
+        lock.lock()
+        let name = interfaceName
+        let flow = LiveTrafficSnapshot(bytesIn: flowBytesIn, bytesOut: flowBytesOut)
+        lock.unlock()
+        let utun: LiveTrafficSnapshot? = {
+            guard let name, let counts = interfaceByteCounts(ifName: name) else { return nil }
+            return LiveTrafficSnapshot(bytesIn: counts.bytesIn, bytesOut: counts.bytesOut)
+        }()
+        return LiveTrafficCounterSource.preferred(flow: flow, utun: utun)
+    }
+
+    private static func utunInterfaceName(from fd: Int32) -> String? {
+        var buf = [CChar](repeating: 0, count: 16)
+        var len = socklen_t(buf.count)
+        let rc = buf.withUnsafeMutableBytes { raw -> Int32 in
+            guard let base = raw.baseAddress else { return -1 }
+            return getsockopt(fd, 2, 2, base, &len)
+        }
+        guard rc == 0 else { return nil }
+        let name = String(cString: buf).trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.hasPrefix("utun") ? name : nil
+    }
+
+    private static func interfaceByteCounts(ifName: String) -> (bytesIn: UInt64, bytesOut: UInt64)? {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
+        defer { freeifaddrs(ifaddr) }
+        var ptr: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = ptr {
+            let name = String(cString: current.pointee.ifa_name)
+            if name == ifName,
+               let addr = current.pointee.ifa_addr,
+               addr.pointee.sa_family == UInt8(AF_LINK),
+               let data = current.pointee.ifa_data {
+                let stats = data.assumingMemoryBound(to: if_data.self).pointee
+                return (UInt64(stats.ifi_ibytes), UInt64(stats.ifi_obytes))
+            }
+            ptr = current.pointee.ifa_next
+        }
+        return nil
+    }
+}
+
+@objcMembers
+final class TunnelTrafficMeterBridge: NSObject {
+    @objc static func addToTun(_ bytes: UInt64) {
+        TunnelTrafficMeter.addToTun(bytes)
+    }
+
+    @objc static func addFromTun(_ bytes: UInt64) {
+        TunnelTrafficMeter.addFromTun(bytes)
     }
 }

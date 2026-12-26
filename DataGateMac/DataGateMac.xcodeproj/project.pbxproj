@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		DACF00012FA000100A1B2C30 /* OpenVpnTcpFrameDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = DACF00022FA000100A1B2C30 /* OpenVpnTcpFrameDecoder.swift */; };
 		DA5124C02F2F807100C61F86 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DA5124C12F2F807100C61F86 /* NetworkExtension.framework */; };
 		DA5124D02F2F807100C61F86 /* PacketTunnelProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA5124D22F2F807100C61F86 /* PacketTunnelProvider.swift */; };
 		DA5124D12F2F807100C61F86 /* imkolganov.DataGateMac.PacketTunnel.systemextension in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = DA5124D52F2F807100C61F86 /* imkolganov.DataGateMac.PacketTunnel.systemextension */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -25,6 +26,10 @@
 		DAB200042FD4000100A1B2C3 /* SystemExtensions.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DAB200032FD4000100A1B2C3 /* SystemExtensions.framework */; };
 		DA5T00022F5000100C61F86 /* VpnProfileMigrationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA5T00012F5000100C61F86 /* VpnProfileMigrationPolicyTests.swift */; };
 		DA5T00122F6100100C61F86 /* AuthProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA5T00112F6100100C61F86 /* AuthProfileTests.swift */; };
+		DA5T00222F7100100C61F86 /* ManualVpnProfileImporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA5T00212F7100100C61F86 /* ManualVpnProfileImporterTests.swift */; };
+		DA5T00322F8100100C61F86 /* LiveTrafficStatsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA5T00312F8100100C61F86 /* LiveTrafficStatsTests.swift */; };
+		DA5T00522F9100100C61F86 /* CrashReportingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA5T00512F9100100C61F86 /* CrashReportingTests.swift */; };
+		DA5T00422F8100100C61F86 /* LiveTrafficStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA5T00412F8100100C61F86 /* LiveTrafficStats.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -59,6 +64,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		DACF00022FA000100A1B2C30 /* OpenVpnTcpFrameDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OpenVpnTcpFrameDecoder.swift; path = DataGateMac/Services/OpenVpnTcpFrameDecoder.swift; sourceTree = SOURCE_ROOT; };
 		DA5124A92F2F807100C61F86 /* DataGateMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DataGateMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		DA5124C12F2F807100C61F86 /* NetworkExtension.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = NetworkExtension.framework; path = System/Library/Frameworks/NetworkExtension.framework; sourceTree = SDKROOT; };
 		DA5124D22F2F807100C61F86 /* PacketTunnelProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacketTunnelProvider.swift; sourceTree = "<group>"; };
@@ -82,6 +88,10 @@
 		DAB200032FD4000100A1B2C3 /* SystemExtensions.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SystemExtensions.framework; path = System/Library/Frameworks/SystemExtensions.framework; sourceTree = SDKROOT; };
 		DA5T00012F5000100C61F86 /* VpnProfileMigrationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VpnProfileMigrationPolicyTests.swift; sourceTree = "<group>"; };
 		DA5T00112F6100100C61F86 /* AuthProfileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthProfileTests.swift; sourceTree = "<group>"; };
+		DA5T00212F7100100C61F86 /* ManualVpnProfileImporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualVpnProfileImporterTests.swift; sourceTree = "<group>"; };
+		DA5T00312F8100100C61F86 /* LiveTrafficStatsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTrafficStatsTests.swift; sourceTree = "<group>"; };
+		DA5T00512F9100100C61F86 /* CrashReportingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReportingTests.swift; sourceTree = "<group>"; };
+		DA5T00412F8100100C61F86 /* LiveTrafficStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LiveTrafficStats.swift; path = DataGateMac/Services/LiveTrafficStats.swift; sourceTree = SOURCE_ROOT; };
 		DA5T00062F5000100C61F86 /* DataGateMacTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DataGateMacTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -141,6 +151,9 @@
 			children = (
 				DA5T00012F5000100C61F86 /* VpnProfileMigrationPolicyTests.swift */,
 				DA5T00112F6100100C61F86 /* AuthProfileTests.swift */,
+				DA5T00212F7100100C61F86 /* ManualVpnProfileImporterTests.swift */,
+				DA5T00312F8100100C61F86 /* LiveTrafficStatsTests.swift */,
+				DA5T00512F9100100C61F86 /* CrashReportingTests.swift */,
 			);
 			path = DataGateMacTests;
 			sourceTree = "<group>";
@@ -168,6 +181,8 @@
 				DAX10001FD3000100A1B2C3 /* XrayRunnerBridge.h */,
 				DAX10002FD3000100A1B2C3 /* XrayRunnerBridge.m */,
 				DAX10003FD3000100A1B2C3 /* XrayConfigAssembler.swift */,
+				DA5T00412F8100100C61F86 /* LiveTrafficStats.swift */,
+				DACF00022FA000100A1B2C30 /* OpenVpnTcpFrameDecoder.swift */,
 				DAB100052FD3000100A1B2C3 /* DataGateMacPacketTunnel-Bridging-Header.h */,
 				DA5124D32F2F807100C61F86 /* Info.plist */,
 				DA5124D42F2F807100C61F86 /* DataGateMacPacketTunnel.entitlements */,
@@ -392,6 +407,8 @@
 				DAB100012FD3000100A1B2C3 /* OpenVPNRunnerBridge.mm in Sources */,
 				DAX10011FD3000100A1B2C3 /* XrayRunnerBridge.m in Sources */,
 				DAX10012FD3000100A1B2C3 /* XrayConfigAssembler.swift in Sources */,
+				DA5T00422F8100100C61F86 /* LiveTrafficStats.swift in Sources */,
+				DACF00012FA000100A1B2C30 /* OpenVpnTcpFrameDecoder.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -401,6 +418,9 @@
 			files = (
 				DA5T00022F5000100C61F86 /* VpnProfileMigrationPolicyTests.swift in Sources */,
 				DA5T00122F6100100C61F86 /* AuthProfileTests.swift in Sources */,
+				DA5T00222F7100100C61F86 /* ManualVpnProfileImporterTests.swift in Sources */,
+				DA5T00322F8100100C61F86 /* LiveTrafficStatsTests.swift in Sources */,
+				DA5T00522F9100100C61F86 /* CrashReportingTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -548,7 +568,7 @@
 				CODE_SIGN_ENTITLEMENTS = DataGateMac/DataGateMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 30;
 				DEVELOPMENT_TEAM = RB28BRDVNP;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -561,7 +581,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.2;
+				MARKETING_VERSION = 1.0.6;
 				PRODUCT_BUNDLE_IDENTIFIER = imkolganov.DataGateMac;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -582,7 +602,7 @@
 				CODE_SIGN_ENTITLEMENTS = DataGateMac/DataGateMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 30;
 				DEVELOPMENT_TEAM = RB28BRDVNP;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -595,7 +615,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.2;
+				MARKETING_VERSION = 1.0.6;
 				PRODUCT_BUNDLE_IDENTIFIER = imkolganov.DataGateMac;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -613,14 +633,14 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = DataGateMacPacketTunnel/DataGateMacPacketTunnel.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 30;
 				DEVELOPMENT_TEAM = RB28BRDVNP;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
-					"OPENVPN_VERSION=\\\"3.12_datagate_mac_$(MARKETING_VERSION)\\\"",
+					"OPENVPN_VERSION=\\\"3.11.8_datagate_mac_$(MARKETING_VERSION)\\\"",
 					ASIO_STANDALONE,
 					USE_ASIO,
 					USE_OPENSSL,
@@ -649,7 +669,7 @@
 					"$(PROJECT_DIR)/../build-engine",
 					"$(PROJECT_DIR)/../build-libxray",
 				);
-				MARKETING_VERSION = 1.0.2;
+				MARKETING_VERSION = 1.0.6;
 				OTHER_CPLUSPLUSFLAGS = (
 					"$(inherited)",
 					"-std=gnu++20",
@@ -685,14 +705,14 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = DataGateMacPacketTunnel/DataGateMacPacketTunnel.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 30;
 				DEVELOPMENT_TEAM = RB28BRDVNP;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
-					"OPENVPN_VERSION=\\\"3.12_datagate_mac_$(MARKETING_VERSION)\\\"",
+					"OPENVPN_VERSION=\\\"3.11.8_datagate_mac_$(MARKETING_VERSION)\\\"",
 					ASIO_STANDALONE,
 					USE_ASIO,
 					USE_OPENSSL,
@@ -721,7 +741,7 @@
 					"$(PROJECT_DIR)/../build-engine",
 					"$(PROJECT_DIR)/../build-libxray",
 				);
-				MARKETING_VERSION = 1.0.2;
+				MARKETING_VERSION = 1.0.6;
 				OTHER_CPLUSPLUSFLAGS = (
 					"$(inherited)",
 					"-std=gnu++20",
@@ -757,11 +777,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 30;
 				DEVELOPMENT_TEAM = RB28BRDVNP;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 26.2;
-				MARKETING_VERSION = 1.0.2;
+				MARKETING_VERSION = 1.0.6;
 				PRODUCT_BUNDLE_IDENTIFIER = imkolganov.DataGateMacTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -775,11 +795,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 30;
 				DEVELOPMENT_TEAM = RB28BRDVNP;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 26.2;
-				MARKETING_VERSION = 1.0.2;
+				MARKETING_VERSION = 1.0.6;
 				PRODUCT_BUNDLE_IDENTIFIER = imkolganov.DataGateMacTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
