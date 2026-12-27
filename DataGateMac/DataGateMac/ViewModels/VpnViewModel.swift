@@ -327,7 +327,10 @@ final class VpnViewModel: ObservableObject {
         }
     }
 
+    private let diagnostics = CatalogDiagnostics()
+
     func connect() {
+        diagnostics.begin(automatic: serverPickAutomatic)
         ignoreTunnelSessionRestore = false
         connectedManualProfileId = nil
         let generation = beginConnectAttempt()
@@ -340,13 +343,19 @@ final class VpnViewModel: ObservableObject {
             defer { endConnectAttempt(generation) }
             do {
                 try await runConnectFlow(generation: generation, allowProfileRecreateRetry: true)
+                try await recoverCatalogHandshake(generation: generation)
             } catch ConnectFlowError.cancelled {
+                if generation == connectGeneration { diagnostics.cancel() }
                 appendLog("[Connect flow] Connect cancelled.")
             } catch let flow as ConnectFlowError {
+                guard generation == connectGeneration else { return }
+                diagnostics.finish("ConnectionFailed", "Unknown")
                 clearTunnelSession()
                 appendLog("[Connect flow] FAIL: \(flow.errorDescription ?? "Unknown error")")
                 tunnelManager.stopTunnel()
             } catch {
+                guard generation == connectGeneration else { return }
+                diagnostics.finish("ConnectionFailed", "Unknown")
                 clearTunnelSession()
                 appendLog("[Connect flow] FAIL at step: \(tunnelConfigurationErrorLocalizedDescription(error, action: L10n.tr("vpn_action_updating_config", "updating VPN configuration")))")
                 if shouldOfferVpnProfileResetAfterConfigurationError(error) {
@@ -360,6 +369,7 @@ final class VpnViewModel: ObservableObject {
 
     /// Starts the tunnel from a locally imported profile. Does not call the backend or require quota.
     func connectManualProfile(id: UUID) {
+        diagnostics.cancel()
         ignoreTunnelSessionRestore = false
         connectedManualProfileId = id
         clearManualConnectError(id: id)
@@ -550,9 +560,64 @@ final class VpnViewModel: ObservableObject {
             throw ConnectFlowError.unauthorized
         }
         try throwIfConnectCancelled(generation)
+        diagnostics.selected(config.serverId, xray: config.transportMode == .xray)
         try await startTunnelWithConfiguration(config, generation: generation, allowProfileRecreateRetry: allowProfileRecreateRetry)
         showVpnProfileResetSuggestion = false
         showVpnProfileResetAlert = false
+    }
+
+    private func recoverCatalogHandshake(generation: Int) async throws {
+        try throwIfConnectCancelled(generation)
+        while tunnelManager.status == .connecting, serverPickAutomatic, let policy = await diagnostics.retryPolicy() {
+            // The profile migration check already waited up to three seconds.
+            let wait = max(0, Double(policy.vpnHandshakeTimeoutMs) / 1000 - 3)
+            let deadline = ProcessInfo.processInfo.systemUptime + wait
+            while tunnelManager.status == .connecting && ProcessInfo.processInfo.systemUptime < deadline {
+                try await Task.sleep(nanoseconds: 200_000_000)
+                try throwIfConnectCancelled(generation)
+            }
+            guard tunnelManager.status == .connecting, serverPickAutomatic,
+                  let token = await authState?.getValidAccessToken() else { break }
+            try throwIfConnectCancelled(generation)
+            let servers: [OpenVpnServerWithStatusDto]
+            do {
+                servers = try await OpenVpnServersApiClient.shared.getAllWithStatus(token: token, withoutCache: true)
+            } catch {
+                try throwIfConnectCancelled(generation)
+                if tunnelManager.status == .connecting { diagnostics.finish("ServerSelectionFailed", "ServerListUnavailable") }
+                return
+            }
+            try throwIfConnectCancelled(generation)
+            let ranked = TunnelConfigBuilder.homeRows(from: servers).filter { $0.isOnline }.sorted { $0.clientCount < $1.clientCount }
+            guard await diagnostics.retryPolicy() == policy, generation == connectGeneration,
+                  tunnelManager.status == .connecting, serverPickAutomatic,
+                  let target = diagnostics.retryTarget(policy, eligible: ranked.map({ $0.id })) else { return }
+            guard tunnelManager.stopPendingAttempt() else { return }
+            for _ in 0..<40 {
+                if tunnelManager.status == .disconnected { break }
+                try await Task.sleep(nanoseconds: 150_000_000)
+                try throwIfConnectCancelled(generation)
+            }
+            guard tunnelManager.status == .disconnected, await diagnostics.eligibleToRestart(policy),
+                  generation == connectGeneration, serverPickAutomatic else {
+                if generation == connectGeneration { diagnostics.finish("ConnectionFailed", "VpnHandshakeTimeout") }
+                return
+            }
+            let config = try await TunnelConfigBuilder.build(token: token, serverPick: .manual(serverId: target))
+            try throwIfConnectCancelled(generation)
+            guard await diagnostics.eligibleToRestart(policy), generation == connectGeneration,
+                  tunnelManager.status == .disconnected, serverPickAutomatic else {
+                if generation == connectGeneration { diagnostics.finish("RecoveryBudgetExhausted", "RecoveryBudgetExhausted") }
+                return
+            }
+            diagnostics.selected(config.serverId, xray: config.transportMode == .xray)
+            try await startTunnelWithConfiguration(config, generation: generation, allowProfileRecreateRetry: false)
+            try throwIfConnectCancelled(generation)
+        }
+        try throwIfConnectCancelled(generation)
+        if tunnelManager.status == .disconnected || tunnelManager.status == .invalid {
+            diagnostics.finish("ConnectionFailed", "Unknown")
+        }
     }
 
     private func runManualConnectFlow(profileId: UUID, generation: Int, allowProfileRecreateRetry: Bool) async throws {
@@ -653,6 +718,7 @@ final class VpnViewModel: ObservableObject {
     }
 
     func disconnect() {
+        diagnostics.cancel()
         appendLog("[Connect flow] Disconnect tapped.")
         connectGeneration += 1
         connectInProgress = false
@@ -679,6 +745,7 @@ final class VpnViewModel: ObservableObject {
 
     private func syncFromTunnel() {
         let current = tunnelManager.status
+        diagnostics.observe(current)
         let oldStatus = previousTunnelStatus
         let connectDropped = oldStatus == .connecting && (current == .disconnected || current == .invalid)
         previousTunnelStatus = current
