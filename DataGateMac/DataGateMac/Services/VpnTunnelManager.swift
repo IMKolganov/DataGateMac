@@ -588,6 +588,12 @@ final class VpnTunnelManager: ObservableObject {
         }
     }
 
+    func stopPendingAttempt() -> Bool {
+        guard manager?.connection.status == .connecting else { return false }
+        stopTunnel()
+        return true
+    }
+
     /// Stops the tunnel.
     func stopTunnel() {
         stopStatusPollTimer()
