@@ -21,9 +21,7 @@ struct AccessPageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text(L10n.tr("access_title", "Access"))
-                    .font(.title2)
-                    .fontWeight(.semibold)
+                IconSectionTitle(title: L10n.tr("access_title", "Access"), systemImage: "cable.connector", style: .page)
                 Spacer()
                 Button {
                     Task { await loadAll() }
@@ -77,10 +75,7 @@ struct AccessPageView: View {
 
     private var quotaSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(L10n.tr("access_quota", "Quota"))
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundStyle(.secondary)
+            IconSectionTitle(title: L10n.tr("access_quota", "Quota"), systemImage: "gauge.with.dots.needle.67percent")
 
             if let err = quotaState.errorText, !err.isEmpty {
                 Text(err)
@@ -240,19 +235,34 @@ struct AccessPageView: View {
                 .padding(.top, 8)
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                Text(L10n.tr("access_servers", "Servers"))
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.secondary)
+                IconSectionTitle(title: L10n.tr("access_servers", "Servers"), systemImage: "server.rack")
                 serverTable
             }
         }
     }
 
+    private func accessServerLabel(_ row: OpenVpnServerWithStatusDto) -> String {
+        let server = row.openVpnServerResponses.openVpnServer
+        var name = server.serverName
+        if server.serverType == .xray {
+            name += " · Xray"
+            return name
+        }
+        if server.isEnableWss == true {
+            name += L10n.tr("home_server_wss_suffix", " · WSS")
+        } else {
+            name += L10n.tr("home_server_openvpn_suffix", " · OpenVPN")
+        }
+        if let proto = server.listedLinkProtocol {
+            name += " · \(proto)"
+        }
+        return name
+    }
+
     private var serverTable: some View {
         Table(servers, columns: {
             TableColumn(L10n.tr("tbl_server", "Server")) { row in
-                Text(row.openVpnServerResponses.openVpnServer.serverName)
+                Text(accessServerLabel(row))
             }
             TableColumn(L10n.tr("tbl_clients", "Clients")) { row in
                 Text("\(row.countConnectedClients)")
@@ -294,7 +304,7 @@ struct AccessPageView: View {
         async let quotaTask: QuotaSectionState = loadQuotaState(token: token, userId: uid)
 
         do {
-            servers = try await serversApi.getAllWithStatus(token: token)
+            servers = try await serversApi.getAllWithStatus(token: token, withoutCache: true)
             serverListError = nil
         } catch {
             serverListError = error.localizedDescription
